@@ -1,0 +1,41 @@
+2025年10月18日土曜日 - Folder Manager App 実装記録
+
+## 概要
+本セッションでは、Folder Manager App の初期セットアップから主要機能の実装までを行いました。
+
+## 実装内容
+
+### 1. 初期環境構築
+- `package.json`, `electron-main.js`, `preload.js`, `vite.config.js` の設定を更新。
+- 必要なnpmパッケージのインストール。
+
+### 2. 基本UIコンポーネントの実装
+- `src/main.jsx`, `src/App.jsx`, `src/styles.css` の設定。
+- `src/data/sampleAssets.js`, `src/utils/csv.js` の追加。
+- `src/components/Header.jsx`, `src/components/CategoryTab.jsx`, `src/components/ShortcutHint.jsx`, `src/components/TagPanel.jsx`, `src/components/TagEditor.jsx`, `src/components/FolderManagementScreen.jsx` の追加。
+
+### 3. FolderManagementScreen1.jsx の実装と機能追加
+- 新しい画面コンポーネント `src/01_Screens/main/FolderManagementScreen1.jsx` を作成。
+- 以下の機能を実装:
+    - **検索窓**: ファイル名でアセットを検索。
+    - **カテゴリタブ**: `bg`, `chara`, `item`, `bgm`, `se` のカテゴリを切り替え。
+    - **素材表示**: 画像はグリッド表示、音声はリスト表示。
+    - **ファイルシステムアクセス**:
+        - `asset://` プロトコルを導入し、安全なアセットファイルアクセスを実現。
+        - `fs` モジュールへのアクセスをメインプロセスに集約し、IPC (Inter-Process Communication) を利用。
+    - **ショートカット**:
+        - `1-5`: カテゴリ切り替え。
+        - `/`: 検索窓にフォーカス。
+        - `¥` (または `\`): 現在のカテゴリフォルダをPCのファイルエクスプローラーで開く。
+    - **素材のリネーム機能**:
+        - ファイル名クリックで編集開始。
+        - `Enter` またはフォーカスアウトで保存。
+        - `Escape` でキャンセル。
+        - リネーム時に拡張子を自動で除外し、保存時に自動で付加。
+    - **画像モーダル表示**:
+        - 画像クリックで拡大表示。
+        - 左右矢印キーまたはモーダル上のボタンで前後の画像にナビゲーション。
+        - `Escape` またはモーダル背景クリックで閉じる。
+    - **ドラッグ＆ドロップでの素材追加**:
+        - ファイルをメインエリアにドラッグ＆ドロップでコピー。
+        - コピー先は現在アクティブなカテゴリフォルダ。

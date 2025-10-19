@@ -1,0 +1,436 @@
+src/main.jsx
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import './styles.css';
+
+createRoot(document.getElementById('root')).render(<App />);
+
+src/App.jsx
+import React from 'react';
+import FolderManagementScreen from './components/FolderManagementScreen';
+
+export default function App() {
+  return (
+    <div className="app-root">
+      <FolderManagementScreen />
+    </div>
+  );
+}
+
+src/styles.css
+:root { --bg:#f6f7fb; --panel:#fff; --muted:#6b7280; --accent:#2563eb; }
+body,html,#root { height:100%; margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,'Hiragino Kaku Gothic ProN',sans-serif; background:var(--bg); }
+.app-header { display:flex; justify-content:space-between; align-items:center; padding:12px 20px; background:var(--panel); box-shadow:0 1px 0 rgba(0,0,0,0.05); }
+.header-left { font-weight:700; }
+.icon-btn { background:none; border:0; cursor:pointer; }
+.content-area { display:flex; height:calc(100% - 64px); gap:12px; padding:16px; }
+.left-area { flex:1; display:flex; flex-direction:column; gap:12px; }
+.category-tab { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.tab-btn { padding:8px 12px; border-radius:8px; border:1px solid rgba(0,0,0,0.06); background:var(--panel); cursor:pointer; }
+.tab-btn.active { box-shadow:inset 0 -4px 0 var(--accent); color:var(--accent); }
+.folder-view { background:var(--panel); padding:12px; border-radius:8px; flex:1; overflow:auto; }
+.tag-list { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.tag-card { padding:8px 10px; background:#f3f4f6; border-radius:8px; font-size:13px; }
+.right-panel { width:320px; background:var(--panel); border-radius:8px; padding:12px; overflow:auto; }
+.tag-section { margin-bottom:12px; }
+.tag-section-title { font-weight:600; margin-bottom:6px; }
+.shortcut-hint { position:fixed; bottom:12px; left:16px; display:flex; gap:12px; background:rgba(255,255,255,0.9); padding:8px 12px; border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,0.06); }
+.hint-item { font-size:13px; color:var(--muted); }
+
+/* asset grid basics */
+.asset-grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
+.asset-card { background:#fff; border-radius:8px; padding:8px; box-shadow:0 1px 4px rgba(0,0,0,0.04); display:flex; gap:8px; }
+.asset-thumb { width:96px; height:64px; background:#eee; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#999; }
+.asset-body { flex:1; display:flex; flex-direction:column; gap:6px; }
+.tag { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:999px; background:#f3f4f6; margin-right:6px; }
+.modal { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.4); }
+.modal-content { background:#fff; padding:16px; border-radius:8px; width:720px; max-width:95%; }
+
+/* controls */
+.controls { display:flex; gap:12px; align-items:center; padding:12px 20px; background:transparent; }
+.controls input[type="text"] { padding:8px 10px; border-radius:6px; border:1px solid rgba(0,0,0,0.06); }
+.controls select { padding:8px; border-radius:6px; }
+
+/* small helpers */
+.asset-name { font-weight:600; }
+.asset-tags-type small { margin-right:6px; color:var(--muted); }
+
+src/data/sampleAssets.js
+export const sampleAssets = [
+  {
+    id: "asset_bg_0001",
+    name: "bg_forest_1280x720.png",
+    path: "src/assets/bg/bg_forest_1280x720.png",
+    category: "bg",
+    assetTags: ["forest","day","mist"],
+    workTags: ["ep11","ep11_ch1"],
+    favoriteTags: ["fav"],
+    note: "昼の森・木陰が多い"
+  },
+  {
+    id: "asset_ch_0001",
+    name: "ch_mage_01.png",
+    path: "src/assets/chara/ch_mage_01.png",
+    category: "chara",
+    assetTags: ["female","mage","portrait"],
+    workTags: ["ep07"],
+    favoriteTags: [],
+    note: ""
+  }
+];
+
+src/utils/csv.js
+export function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(Boolean);
+  const headers = lines[0].split(',').map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const cols = line.split(',').map(c => c.trim());
+    const obj = {};
+    headers.forEach((h,i) => obj[h] = cols[i] ?? "");
+    return obj;
+  });
+}
+
+export function tagStrToArray(s) {
+  if (!s) return [];
+  return s.split('|').map(t => t.trim()).filter(Boolean);
+}
+export function tagArrayToStr(arr) {
+  if (!arr || arr.length === 0) return "";
+  return arr.join('|');
+}
+
+export function assetsToCSV(assets) {
+  const header = ['description','tag_key','category','path','asset_tags','work_tags','favorite_tags','note'];
+  const rows = assets.map(a => {
+    return [
+      a.name,
+      a.id,
+      a.category,
+      a.path,
+      tagArrayToStr(a.assetTags),
+      tagArrayToStr(a.workTags),
+      tagArrayToStr(a.favoriteTags),
+      (a.note || "").replace(/\n/g," ")
+    ].map(v => `\"${String(v).replace(/\"/g,'\"\"')}\"`).join(',');
+  });
+  return [header.join(','), ...rows].join('\n');
+}
+
+src/components/Header.jsx
+import React from 'react';
+
+export default function Header({ title, onSettings }) {
+  return (
+    <header className="app-header">
+      <div className="header-left">{title}</div>
+      <div className="header-right">
+        <button className="icon-btn" onClick={onSettings} title="設定">
+          <img src="/assets/icons/gear.svg" alt="settings" style={{height:20}}/>
+        </button>
+      </div>
+    </header>
+  );
+}
+
+src/components/CategoryTab.jsx
+import React from 'react';
+
+export default function CategoryTab({ categories, active, onChange }) {
+  return (
+    <nav className="category-tab">
+      {categories.map(cat => (
+        <button
+          key={cat}
+          className={`tab-btn ${cat === active ? 'active' : ''}`}
+          onClick={() => onChange(cat)}
+        >
+          {cat}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+src/components/ShortcutHint.jsx
+import React from 'react';
+
+export default function ShortcutHint({ mapping }) {
+  return (
+    <div className="shortcut-hint">
+      {Object.entries(mapping).map(([k, v]) => (
+        <span key={k} className="hint-item"><strong>{k}</strong>：{v}</span>
+      ))}
+    </div>
+  );
+}
+
+src/components/TagPanel.jsx
+import React, { useMemo } from 'react';
+
+export default function TagPanel({ assets = [], onApplyFilter = () => {} }) {
+  const summary = useMemo(() => {
+    const s = { assetTags: {}, workTags: {}, favoriteTags: {} };
+    assets.forEach(a => {
+      (a.assetTags || []).forEach(t => s.assetTags[t] = (s.assetTags[t] || 0) + 1);
+      (a.workTags || []).forEach(t => s.workTags[t] = (s.workTags[t] || 0) + 1);
+      (a.favoriteTags || []).forEach(t => s.favoriteTags[t] = (s.favoriteTags[t] || 0) + 1);
+    });
+    return s;
+  }, [assets]);
+
+  return (
+    <aside className="tag-panel">
+      <h4>Tag一覧</h4>
+
+      <div className="tag-block">
+        <h5>Assetタグ</h5>
+        <div className="tag-cloud">
+          {Object.entries(summary.assetTags).sort().map(([t,c]) => (
+            <button key={t} className="tag-btn" onClick={() => onApplyFilter({ assetTags: [t] })}>
+              {t} ({c})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tag-block">
+        <h5>作品タグ</h5>
+        <div className="tag-cloud">
+          {Object.entries(summary.workTags).sort().map(([t,c]) => (
+            <button key={t} className="tag-btn" onClick={() => onApplyFilter({ workTags: [t] })}>
+              {t} ({c})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tag-block">
+        <h5>お気に入りタグ</h5>
+        <div className="tag-cloud">
+          {Object.entries(summary.favoriteTags).sort().map(([t,c]) => (
+            <button key={t} className="tag-btn" onClick={() => onApplyFilter({ favoriteOnly: true })}>
+              {t} ({c})
+            </button>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+src/components/TagEditor.jsx
+import React, { useState } from 'react';
+
+export default function TagEditor({ asset, onSave, onClose }) {
+  const [assetTags, setAssetTags] = useState([...asset.assetTags || []]);
+  const [workTags, setWorkTags] = useState([...asset.workTags || []]);
+  const [favoriteTags, setFavoriteTags] = useState([...asset.favoriteTags || []]);
+
+  const addTag = (arrSetter, arr, value) => {
+    const v = value.trim();
+    if (!v) return;
+    if (arr.includes(v)) return;
+    arrSetter([...arr, v]);
+  };
+  const removeTag = (arrSetter, arr, v) => arrSetter(arr.filter(x => x !== v));
+
+  return (
+    <div className="modal">
+      <div className="modal-content">
+        <h3>タグ編集: {asset.name}</h3>
+
+        <div>
+          <label>Assetタグ</label>
+          <div>
+            {assetTags.map(t => <span key={t} className="tag"><button onClick={() => removeTag(setAssetTags, assetTags, t)}>×</button>{t}</span>)}
+            <input placeholder="追加 (enter)" onKeyDown={(e) => { if (e.key==='Enter') { addTag(setAssetTags, assetTags, e.target.value); e.target.value=''; }}} />
+          </div>
+        </div>
+
+        <div>
+          <label>作品タグ</label>
+          <div>
+            {workTags.map(t => <span key={t} className="tag"><button onClick={() => removeTag(setWorkTags, workTags, t)}>×</button>{t}</span>)}
+            <input placeholder="追加 (enter)" onKeyDown={(e) => { if (e.key==='Enter') { addTag(setWorkTags, workTags, e.target.value); e.target.value=''; }}} />
+          </div>
+        </div>
+
+        <div>
+          <label>お気に入りタグ</label>
+          <div>
+            {favoriteTags.map(t => <span key={t} className="tag"><button onClick={() => removeTag(setFavoriteTags, favoriteTags, t)}>×</button>{t}</span>)}
+            <input placeholder="追加 (enter)" onKeyDown={(e) => { if (e.key==='Enter') { addTag(setFavoriteTags, favoriteTags, e.target.value); e.target.value=''; }}} />
+          </div>
+        </div>
+
+        <div className="modal-actions">
+          <button onClick={() => onSave({...asset, assetTags, workTags, favoriteTags})}>保存</button>
+          <button onClick={onClose}>閉じる</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+src/components/FolderManagementScreen.jsx
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { sampleAssets } from '../data/sampleAssets';
+import { assetsToCSV } from '../utils/csv';
+import Header from './Header';
+import CategoryTab from './CategoryTab';
+import TagPanel from './TagPanel';
+import TagEditor from './TagEditor';
+import ShortcutHint from './ShortcutHint';
+
+const CATEGORY_ORDER = ['bg','chara','item','bgm','se','other1','other2','other3','other4'];
+
+export default function FolderManagementScreen() {
+  const [assets, setAssets] = useState(sampleAssets);
+  const [activeCategory, setActiveCategory] = useState('bg');
+  const [isTagPanelOpen, setIsTagPanelOpen] = useState(true);
+  const [filter, setFilter] = useState({
+    assetTags: [],
+    workTags: [],
+    favoriteOnly: false,
+    search: '',
+    tagLogic: 'AND'
+  });
+  const [editingAsset, setEditingAsset] = useState(null);
+
+  const handleKeyDown = useCallback((e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+
+    if (e.key >= '1' && e.key <= '9') {
+      const idx = Number(e.key) - 1;
+      const cat = CATEGORY_ORDER[idx];
+      if (cat) setActiveCategory(cat);
+    } else if (e.key === '0') {
+      setIsTagPanelOpen(prev => !prev);
+    } else if (e.key === 'f') {
+      setFilter(prev => ({...prev, favoriteOnly: !prev.favoriteOnly}));
+    } else if (e.key === '/') {
+      e.preventDefault();
+      document.getElementById('asset-search')?.focus();
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleKeyDown]);
+
+  const filteredAssets = useMemo(() => {
+    return assets.filter(a => {
+      if (a.category !== activeCategory) return false;
+      if (filter.favoriteOnly && (!a.favoriteTags || a.favoriteTags.length === 0)) return false;
+      if (filter.search) {
+        const s = filter.search.toLowerCase();
+        if (!a.name.toLowerCase().includes(s) && !(a.note||'').toLowerCase().includes(s)) return false;
+      }
+      const checkTags = (selected, targetArr) => {
+        if (!selected || selected.length === 0) return true;
+        if (!targetArr) return false;
+        if (filter.tagLogic === 'AND') {
+          return selected.every(t => targetArr.includes(t));
+        } else {
+          return selected.some(t => targetArr.includes(t));
+        }
+      };
+      if (!checkTags(filter.assetTags, a.assetTags)) return false;
+      if (!checkTags(filter.workTags, a.workTags)) return false;
+      return true;
+    });
+  }, [assets, activeCategory, filter]);
+
+  const handleSaveAsset = (updated) => {
+    setAssets(prev => prev.map(a => a.id === updated.id ? updated : a));
+    setEditingAsset(null);
+  };
+
+  const handleExportCSV = () => {
+    const csv = assetsToCSV(assets);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tags_for_notion.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="screen-root">
+      <Header title="Harm - Asset Picker" onSettings={() => alert('設定')} />
+      <div className="controls">
+        <input id="asset-search" placeholder="検索 (ファイル名 / メモ)" value={filter.search}
+          onChange={(e) => setFilter(f => ({...f, search: e.target.value}))}
+        />
+        <label>
+          <input type="checkbox" checked={filter.favoriteOnly}
+            onChange={(e) => setFilter(f => ({...f, favoriteOnly: e.target.checked}))}
+          /> お気に入りのみ
+        </label>
+        <select value={filter.tagLogic} onChange={(e) => setFilter(f => ({...f, tagLogic: e.target.value}))}>
+          <option value="AND">AND</option>
+          <option value="OR">OR</option>
+        </select>
+
+        <button onClick={handleExportCSV}>CSVエクスポート</button>
+      </div>
+
+      <div className="content-area">
+        <div className="left-area">
+          <CategoryTab categories={CATEGORY_ORDER} active={activeCategory} onChange={setActiveCategory} />
+          <div className="folder-view">
+            <h3>Category: {activeCategory} — {filteredAssets.length} 件</h3>
+            <div className="asset-grid">
+              {filteredAssets.map(a => (
+                <div key={a.id} className="asset-card">
+                  <div className="asset-thumb">{/* optional: show image */}</div>
+                  <div className="asset-body">
+                    <div className="asset-name">{a.name}</div>
+                    <div className="asset-tags">
+                      <div className="asset-tags-type">
+                        <small>Asset:</small>
+                        {a.assetTags.map(t => <span key={t} className="tag small">{t}</span>)}
+                      </div>
+                      <div className="asset-tags-type">
+                        <small>Work:</small>
+                        {a.workTags.map(t => <span key={t} className="tag small work">{t}</span>)}
+                      </div>
+                      <div className="asset-tags-type">
+                        <small>Fav:</small>
+                        {a.favoriteTags.map(t => <span key={t} className="tag small fav">{t}</span>)}
+                      </div>
+                    </div>
+
+                    <div className="asset-actions">
+                      <button onClick={() => setEditingAsset(a)}>Edit Tags</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {isTagPanelOpen && (
+          <div className="right-panel">
+            <TagPanel assets={assets} onApplyFilter={(newFilter) => setFilter(f => ({...f, ...newFilter}))} />
+          </div>
+        )}
+      </div>
+
+      {editingAsset && (
+        <TagEditor asset={editingAsset} onClose={() => setEditingAsset(null)} onSave={handleSaveAsset} />
+      )}
+
+      <ShortcutHint mapping={{
+        '1': 'bg', '2': 'chara', '3': 'item', '0': 'toggle tag panel', 'f': 'お気に入り切替', '/': '検索フォーカス'
+      }} />
+    </div>
+  );
+}

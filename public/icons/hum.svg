@@ -1,0 +1,10 @@
+<!-- icons/hamburger.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" role="img" aria-labelledby="hamburgerTitle hamburgerDesc">
+  <title id="hamburgerTitle">メニュー</title>
+  <desc id="hamburgerDesc">ハンバーガーメニューアイコン（3本線）</desc>
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M3 6h18"/>
+    <path d="M3 12h18"/>
+    <path d="M3 18h18"/>
+  </g>
+</svg>

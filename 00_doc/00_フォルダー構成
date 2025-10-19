@@ -1,0 +1,29 @@
+folder_manager_app/
+│
+├── package.json
+├── vite.config.js
+├── electron-main.js
+├── preload.js
+│
+├── src/
+│   ├── main.jsx
+│   ├── App.jsx
+│   ├── styles.css
+│   │
+│   ├── data/
+│   │   └── sampleAssets.js
+│   │
+│   ├── utils/
+│   │   └── csv.js
+│   │
+│   ├── components/
+│   │   ├── Header.jsx
+│   │   ├── CategoryTab.jsx
+│   │   ├── ShortcutHint.jsx
+│   │   ├── TagPanel.jsx
+│   │   ├── TagEditor.jsx
+│   │   └── FolderManagementScreen.jsx
+│   │
+│   └── assets/
+│       └── icons/
+│           └── gear.svg

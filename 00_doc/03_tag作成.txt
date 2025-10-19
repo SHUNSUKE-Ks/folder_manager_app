@@ -1,0 +1,196 @@
+いいですね — まずは 「作品名（project tags）だけのCSV」 と テスト用の React コンポーネント（ProjectTagSelector.jsx） を作ります。
+最後に「検索窓と一緒にするか別にするか」について、推奨 を短く書きます。すぐ使えるコード／CSVをそのまま貼ります。
+
+1) CSV（作品名のみ）
+
+ファイル：src/assets/tags/projects_only.csv
+
+内容（ヘッダ＋サンプル行） — コピーして保存してください。
+
+project_key,project_name,note
+witch_knight,魔女と騎士,メインプロジェクト
+ep1,Episode 1 - 始まり,プロローグ〜チャプター1
+ep2,Episode 2 - 旅路,旅パート用
+prototype,Prototype,実験用素材
+
+
+project_key：データ内部で使う一意キー（例：witch_knight）
+
+project_name：表示名（UIに表示する日本語／英語）
+
+note：任意メモ（省略可）
+
+2) React コンポーネント：ProjectTagSelector.jsx
+
+目的：CSV（もしくは親から渡される配列）を読み、作品名を一覧表示して選択（単一選択 or クリア）できる小さなセレクタ。
+特徴：軽量、キーボード操作、検索窓と組み合わせ可能。複数選択は不要な想定（必要なら変更可）。
+
+// src/components/ProjectTagSelector.jsx
+import React, { useEffect, useState } from 'react';
+
+/**
+ * ProjectTagSelector
+ * props:
+ *  - projects: Array<{ project_key, project_name, note }>  // もし null なら内部で CSV を fetch できます（ブラウザ）
+ *  - value: selected project_key (string|null)
+ *  - onChange: (project_key|null) => void
+ *  - className: optional css class
+ *
+ * Usage:
+ *  <ProjectTagSelector projects={projects} value={selected} onChange={setSelected} />
+ */
+export default function ProjectTagSelector({ projects: propProjects, value, onChange, className='' }) {
+  const [projects, setProjects] = useState(propProjects || []);
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState('');
+
+  // If parent didn't pass projects, try loading CSV via fetch (relative path)
+  useEffect(() => {
+    if (propProjects) return;
+    let mounted = true;
+    fetch('/src/assets/tags/projects_only.csv')
+      .then(r => r.text())
+      .then(text => {
+        if (!mounted) return;
+        const lines = text.split(/\r?\n/).filter(Boolean);
+        if (lines.length < 1) return;
+        const rows = lines.slice(1).map(line => {
+          // simple CSV parse assuming no embedded commas in fields
+          const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g,''));
+          return { project_key: cols[0]||'', project_name: cols[1]||cols[0]||'', note: cols[2]||'' };
+        });
+        setProjects(rows);
+      })
+      .catch(()=>{/* ignore */});
+    return () => { mounted = false; };
+  }, [propProjects]);
+
+  const filtered = projects.filter(p =>
+    p.project_name.toLowerCase().includes(filter.toLowerCase()) ||
+    p.project_key.toLowerCase().includes(filter.toLowerCase())
+  );
+
+  const handleSelect = (key) => {
+    onChange?.(key === value ? null : key); // toggle: click same = clear
+    setOpen(true);
+  };
+
+  return (
+    <div className={`project-selector ${className}`} style={{position:'relative', minWidth:220}}>
+      <div className="ps-header" style={{display:'flex', gap:8, alignItems:'center'}}>
+        <button
+          onClick={() => setOpen(o => !o)}
+          className="ps-button"
+          aria-expanded={open}
+          style={{padding:'6px 10px', borderRadius:6, border:'1px solid #ddd', background:'#fff'}}
+        >
+          {value ? (projects.find(p=>p.project_key===value)?.project_name ?? value) : '作品で絞る (未選択)'}
+        </button>
+
+        <input
+          type="text"
+          placeholder="作品名で絞る"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          style={{flex:1, padding:'6px 8px', borderRadius:6, border:'1px solid #eee'}}
+          onFocus={() => setOpen(true)}
+        />
+
+        <button
+          title="選択をクリア"
+          onClick={() => onChange?.(null)}
+          style={{padding:'6px 8px', borderRadius:6, border:'1px solid #eee', background:'#fff'}}
+        >
+          クリア
+        </button>
+      </div>
+
+      {open && (
+        <div
+          className="ps-dropdown"
+          style={{position:'absolute', top:'44px', left:0, right:0, maxHeight:220, overflow:'auto', background:'#fff', border:'1px solid #e6e6e6', borderRadius:8, padding:8, zIndex:40}}
+          role="listbox"
+        >
+          {filtered.length === 0 && <div style={{padding:8,color:'#666'}}>該当なし</div>}
+          {filtered.map(p => {
+            const isActive = p.project_key === value;
+            return (
+              <div key={p.project_key}
+                   onClick={() => handleSelect(p.project_key)}
+                   role="option"
+                   aria-selected={isActive}
+                   style={{
+                     display:'flex', justifyContent:'space-between', alignItems:'center',
+                     padding:'8px', borderRadius:6, cursor:'pointer',
+                     background: isActive ? '#f0f9ff' : 'transparent'
+                   }}>
+                <div>
+                  <div style={{fontWeight:600}}>{p.project_name}</div>
+                  {p.note && <div style={{fontSize:12, color:'#666'}}>{p.note}</div>}
+                </div>
+                <div style={{fontSize:12, color:'#888'}}>{p.project_key}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+CSS（簡易）
+
+styles.css に追加して見た目を整えられます（任意）。
+
+.project-selector .ps-button { cursor:pointer; }
+.project-selector .ps-dropdown div:hover { background:#f8fafc; }
+
+3) FolderManagementScreen への組み込み例
+A）検索窓と一緒に表示（推奨）
+
+検索窓と片列に並べることで「フリーテキスト検索 + 作品での絞り込み」が直感的に使えます。
+利点：操作が近く、UXがシンプル。
+短い差分コード（FolderManagementScreen.jsx の該当箇所）：
+
+import ProjectTagSelector from './components/ProjectTagSelector';
+// ...
+const [selectedProject, setSelectedProject] = useState(null);
+
+// コントロールバー JSX 内
+<div className="controls">
+  <input id="asset-search" placeholder="検索 (ファイル名 / メモ)" value={filter.search}
+    onChange={(e) => setFilter(f => ({...f, search: e.target.value}))}
+  />
+  <ProjectTagSelector
+    projects={projects} // optional: pass in preloaded projects array
+    value={selectedProject}
+    onChange={(key) => { setSelectedProject(key); setFilter(f=>({...f, project_tags: key ? [key] : []})); }}
+  />
+  <label>
+    <input type="checkbox" checked={filter.favoriteOnly}
+      onChange={(e) => setFilter(f => ({...f, favoriteOnly: e.target.checked}))}
+    /> お気に入りのみ
+  </label>
+  ...
+</div>
+
+
+この形だと、ProjectTagSelector の選択を filter.project_tags に即時反映できます。
+
+B）検索窓と別（サイドに配置）
+
+別表示にすると視界が散らばらない利点があります。
+向いているケース：プロジェクトの切り替えが頻繁でなく、常時表示する必要が無い場合。
+実装：右側 TagPanel に「Project」セクションとして埋め込むだけでOK。
+
+4) 私の推奨
+
+最初のテスト段階では 検索窓と一緒に配置 することを強くおすすめします。理由：
+
+UIの一貫性が高く、ユーザーが「検索」と「作品で絞る」を自然に組み合わせて使える。
+
+開発時の確認が簡単（1箇所でフィルタ挙動を試せる）。
+
+将来的に tag の AND/OR ロジックや複合検索 UI を作る基盤になりやすい。
+
+必要なら、上記 ProjectTagSelector.jsx をそのままフルでドロップインできる差分ファイル一式（projects_only.csv、コンポーネント、FolderManagementScreenの差分）を出します。どれを出しますか？（例：コンポーネントだけ or CSVと組み込みコード全部）
